@@ -1,0 +1,7 @@
+target/
+.idea/
+*.iml
+credentials.json
+tokens/
+logs/
+PLAN.md
