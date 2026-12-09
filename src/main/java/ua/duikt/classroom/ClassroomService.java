@@ -5,16 +5,20 @@ import com.google.api.services.classroom.model.Announcement;
 import com.google.api.services.classroom.model.Course;
 import com.google.api.services.classroom.model.CourseWork;
 import com.google.api.services.classroom.model.StudentSubmission;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import ua.duikt.classroom.dto.AnnouncementInfo;
 import ua.duikt.classroom.dto.CourseInfo;
 import ua.duikt.classroom.dto.TaskInfo;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +26,7 @@ import java.util.Map;
 @Service
 public class ClassroomService {
 
+    private static final Logger log = LoggerFactory.getLogger(ClassroomService.class);
     private static final ZoneId KYIV = ZoneId.of("Europe/Kyiv");
     private static final Map<String, String> STATUSES = Map.of(
             "NEW", "не здано",
@@ -88,6 +93,31 @@ public class ClassroomService {
         return result;
     }
 
+    public List<TaskInfo> getUpcomingDeadlines(int days) throws IOException {
+        LocalDateTime now = LocalDateTime.now(KYIV);
+        LocalDateTime end = now.plusDays(days);
+        List<TaskInfo> result = new ArrayList<>();
+        for (CourseInfo course : getCourses()) {
+            List<TaskInfo> tasks;
+            try {
+                tasks = getTasks(course.id(), course.name());
+            } catch (IOException e) {
+                log.warn("Не вдалося прочитати курс {}: {}", course.name(), e.getMessage());
+                continue;
+            }
+            for (TaskInfo task : tasks) {
+                boolean inPeriod = task.deadline() != null
+                        && task.deadline().isAfter(now) && task.deadline().isBefore(end);
+                boolean notSubmitted = task.status().equals("не здано") || task.status().equals("здачу скасовано");
+                if (inPeriod && notSubmitted) {
+                    result.add(task);
+                }
+            }
+        }
+        result.sort(Comparator.comparing(TaskInfo::deadline));
+        return result;
+    }
+
     public List<AnnouncementInfo> getAnnouncements(String courseId) throws IOException {
         List<Announcement> list = classroom.courses().announcements().list(courseId)
                 .setPageSize(10)
@@ -97,7 +127,7 @@ public class ClassroomService {
         List<AnnouncementInfo> result = new ArrayList<>();
         if (list != null) {
             for (Announcement a : list) {
-                result.add(new AnnouncementInfo(a.getUpdateTime(), a.getText()));
+                result.add(new AnnouncementInfo(Instant.parse(a.getUpdateTime()).atZone(KYIV).toLocalDateTime(), a.getText()));
             }
         }
         return result;

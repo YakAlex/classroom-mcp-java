@@ -1,4 +1,6 @@
 package ua.duikt.classroom.dto;
 
-public record AnnouncementInfo(String date, String text) {
+import java.time.LocalDateTime;
+
+public record AnnouncementInfo(LocalDateTime date, String text) {
 }
